@@ -190,7 +190,7 @@ function buildWhatsAppUrl(data) {
     `Destination: ${data.destination || ''}`,
     `Date/time: ${formatDateTime(data.datetime)}`,
     `Passengers: ${data.passengers || ''}`,
-    `Luggage: ${data.luggage || ''}`,
+    `Large checked bags (23 kg): ${data.large}`, `Cabin trolleys: ${data.small}`,
     `Flight number: ${data.flight || ''}`
   ] : [
     'Hallo HBM, ich möchte einen Flughafentransfer anfragen.',
@@ -199,7 +199,7 @@ function buildWhatsAppUrl(data) {
     `Ziel: ${data.destination || ''}`,
     `Datum/Uhrzeit: ${formatDateTime(data.datetime)}`,
     `Personen: ${data.passengers || ''}`,
-    `Gepäck: ${data.luggage || ''}`,
+    `Große Koffer (23 kg): ${data.large}`, `Handgepäck-Trolleys: ${data.small}`,
     `Flugnummer: ${data.flight || ''}`
   ];
 
@@ -236,7 +236,12 @@ function initInquiryForms() {
   document.querySelectorAll('[data-inquiry-form]').forEach((form) => {
     form.addEventListener('submit', (event) => {
       event.preventDefault();
+      form.refreshPlaces();
+      if (!form.reportValidity()) return;
       const data = new FormData(form);
+      for (const key of ['pickup','destination','return_pickup','return_destination']) {
+        data.set(key, [data.get(key+'_zip'), data.get(key)?.trim()].filter(Boolean).join(' '));
+      }
       const source = form.dataset.source || 'inquiry_form';
       const service = form.dataset.service || data.get('service') || (currentLanguage() === 'en' ? 'Airport transfer' : 'Flughafentransfer');
       const url = buildWhatsAppUrl({
@@ -246,7 +251,7 @@ function initInquiryForms() {
         destination: data.get('destination'),
         datetime: data.get('datetime'),
         passengers: data.get('passengers'),
-        luggage: data.get('luggage'),
+        large: data.get('large'), small: data.get('small'),
         flight: data.get('flight'),
         returnPickup: data.get('return_pickup'),
         returnDestination: data.get('return_destination'),
@@ -484,11 +489,71 @@ function addReturnTripOption(form, index) {
   submit.parentNode.insertBefore(details, submit);
 }
 
+function splitRequest(form) {
+  const en = currentLanguage() === 'en';
+  const bag = form.querySelector('[name="luggage"]')?.closest('.field');
+  const box = document.createElement('div');
+  box.className = 'field wide';
+  box.style.cssText = 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px';
+  for (const [name, title] of [['large', en?'Checked bags (23 kg)':'Große Koffer (23 kg)'],['small',en?'Cabin trolleys':'Handgepäck-Trolleys']]) {
+    const label = document.createElement('label');
+    label.textContent = title;
+    const select = document.createElement('select');
+    select.name = name;
+    select.required = true;
+    select.add(new Option(en?'Quantity':'Anzahl',''));
+    for(let i=0;i<=30;i++) select.add(new Option(String(i),String(i)));
+    label.append(select);
+    box.append(label);
+  }
+  if (bag) bag.replaceWith(box);
+  else form.querySelector('.form-grid')?.append(box);
+  const refresh = [];
+  for (const key of ['pickup','destination','return_pickup','return_destination']) {
+    const field = form.elements.namedItem(key);
+    if (!field) continue;
+    const ret = key.startsWith('return_');
+    const zip = document.createElement('input');
+    zip.name = key+'_zip';
+    zip.inputMode = 'numeric';
+    zip.pattern = '[0-9]{5}';
+    zip.maxLength = 5;
+    zip.placeholder = en?'Postcode':'PLZ';
+    zip.setAttribute('aria-label', zip.placeholder+' '+(field.labels?.[0]?.textContent || key));
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:8px';
+    zip.style.cssText = 'width:7em;flex:none';
+    field.style.minWidth = '0';
+    field.placeholder = en?'Town or airport':'Ort oder Flughafen';
+    field.pattern = '.*[\\p{L}].*';
+    field.before(row);
+    row.append(zip,field);
+    const sync = () => {
+      const airport = /\b(?:FRA|HHN|airport|flughafen|T[123]|terminal\s*[123])\b/i.test(field.value);
+      field.required = !ret || !!field.closest('details')?.open;
+      if(ret) field.closest('details')?.querySelectorAll('input,select').forEach(el => {if(!el.name.endsWith('_zip')) el.disabled = !field.required;});
+      zip.disabled = zip.hidden = airport || !field.required;
+      zip.style.display = zip.hidden?'none':'';
+      zip.required = !zip.disabled;
+    };
+    if(ret) field.closest('details')?.addEventListener('toggle',()=>{
+      const other = form.elements.namedItem(key==='return_pickup'?'destination':'pickup');
+      if(other && field.value===other.value.trim() && !zip.value) zip.value=form.elements.namedItem(other.name+'_zip').value;
+      sync();
+    });
+    field.addEventListener('input',sync);
+    refresh.push(sync);
+  }
+  form.refreshPlaces = () => refresh.forEach(fn=>fn());
+  form.refreshPlaces();
+}
+
 function initFormEnhancements() {
   document.querySelectorAll('[data-inquiry-form]').forEach((form, index) => {
     makeLocationFieldsEditable(form);
     normalisePassengerSelect(form);
     addReturnTripOption(form, index + 1);
+    splitRequest(form);
   });
 }
 
