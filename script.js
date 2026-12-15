@@ -90,7 +90,7 @@ function loadRefinementStyles() {
   const link = document.createElement('link');
   link.rel = 'stylesheet';
   link.dataset.hbmRefinements = 'true';
-  link.href = currentLanguage() === 'en' ? '../refinements.css' : 'refinements.css';
+  link.href = currentLanguage() === 'en' ? '../refinements.css?v=20261215-gepaeck' : 'refinements.css?v=20261215-gepaeck';
   document.head.appendChild(link);
 }
 
