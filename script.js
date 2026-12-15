@@ -181,6 +181,20 @@ function formatDateTime(value) {
   }).format(date);
 }
 
+function luggageFields(isEnglish) {
+  return [
+    { name: 'large', label: isEnglish ? 'Checked bags (23 kg)' : 'Große Koffer (23 kg)',
+      messageLabel: isEnglish ? 'Large checked bags (23 kg)' : 'Große Koffer (23 kg)' },
+    { name: 'small', label: isEnglish ? 'Cabin trolleys' : 'Handgepäck-Trolleys' },
+    { name: 'backpacks', label: isEnglish ? 'Backpacks' : 'Rucksäcke' }
+  ];
+}
+
+function luggageLines(isEnglish, counts = {}) {
+  return luggageFields(isEnglish).map(({ name, label, messageLabel }) =>
+    `${messageLabel || label}: ${counts[name] ?? ''}`);
+}
+
 function buildWhatsAppUrl(data) {
   const isEnglish = currentLanguage() === 'en';
   const lines = isEnglish ? [
@@ -190,7 +204,7 @@ function buildWhatsAppUrl(data) {
     `Destination: ${data.destination || ''}`,
     `Date/time: ${formatDateTime(data.datetime)}`,
     `Passengers: ${data.passengers || ''}`,
-    `Large checked bags (23 kg): ${data.large}`, `Cabin trolleys: ${data.small}`,
+    ...luggageLines(isEnglish, data.luggage),
     `Flight number: ${data.flight || ''}`
   ] : [
     'Hallo HBM, ich möchte einen Flughafentransfer anfragen.',
@@ -199,7 +213,7 @@ function buildWhatsAppUrl(data) {
     `Ziel: ${data.destination || ''}`,
     `Datum/Uhrzeit: ${formatDateTime(data.datetime)}`,
     `Personen: ${data.passengers || ''}`,
-    `Große Koffer (23 kg): ${data.large}`, `Handgepäck-Trolleys: ${data.small}`,
+    ...luggageLines(isEnglish, data.luggage),
     `Flugnummer: ${data.flight || ''}`
   ];
 
@@ -251,7 +265,7 @@ function initInquiryForms() {
         destination: data.get('destination'),
         datetime: data.get('datetime'),
         passengers: data.get('passengers'),
-        large: data.get('large'), small: data.get('small'),
+        luggage: { large: data.get('large'), small: data.get('small'), backpacks: data.get('backpacks') },
         flight: data.get('flight'),
         returnPickup: data.get('return_pickup'),
         returnDestination: data.get('return_destination'),
@@ -274,10 +288,16 @@ function addReferenceToDirectLink(link, source) {
       ? 'Hello HBM, I would like to request an airport transfer.'
       : 'Hallo HBM, ich möchte einen Flughafentransfer anfragen.';
     const currentText = url.searchParams.get('text') || fallback;
-    if (!currentText.includes('\nRef: ') && !currentText.startsWith('Ref: ')) {
-      url.searchParams.set('text', `${currentText}\nRef: ${sourceReference(source)}`);
-      link.href = url.toString();
-    }
+    const lines = currentText.split('\n').map((line) => line
+      .replace(/^Personen\s*\/\s*Gepäck:/i, 'Personen:')
+      .replace(/^Passengers\s*\/\s*luggage:/i, 'Passengers:'));
+    const refIndex = lines.findIndex((line) => line.startsWith('Ref: '));
+    const luggage = luggageLines(currentLanguage() === 'en').filter((prompt) =>
+      !lines.some((line) => line.startsWith(prompt.trimEnd())));
+    lines.splice(refIndex === -1 ? lines.length : refIndex, 0, ...luggage);
+    if (refIndex === -1) lines.push(`Ref: ${sourceReference(source)}`);
+    url.searchParams.set('text', lines.join('\n'));
+    link.href = url.toString();
   } catch (_) {}
 }
 
@@ -492,17 +512,21 @@ function addReturnTripOption(form, index) {
 function splitRequest(form) {
   const en = currentLanguage() === 'en';
   const bag = form.querySelector('[name="luggage"]')?.closest('.field');
-  const box = document.createElement('div');
-  box.className = 'field wide';
-  box.style.cssText = 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px';
-  for (const [name, title] of [['large', en?'Checked bags (23 kg)':'Große Koffer (23 kg)'],['small',en?'Cabin trolleys':'Handgepäck-Trolleys']]) {
+  const box = document.createElement('fieldset');
+  box.className = 'field wide luggage-fields';
+  const legend = document.createElement('legend');
+  legend.textContent = en ? 'Luggage' : 'Gepäck';
+  box.append(legend);
+  for (const { name, label: title } of luggageFields(en)) {
     const label = document.createElement('label');
     label.textContent = title;
     const select = document.createElement('select');
     select.name = name;
     select.required = true;
-    select.add(new Option(en?'Quantity':'Anzahl',''));
-    for(let i=0;i<=30;i++) select.add(new Option(String(i),String(i)));
+    select.add(new Option(en ? 'Quantity' : 'Anzahl', ''));
+    for (let count = 0; count <= 30; count += 1) {
+      select.add(new Option(String(count), String(count)));
+    }
     label.append(select);
     box.append(label);
   }

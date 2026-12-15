@@ -55,3 +55,31 @@
   .card-head{align-items:flex-start}
   .card-label{flex:0 0 auto}
 }
+
+.inquiry-card .luggage-fields {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 8px 0 0;
+  border: 0;
+}
+.luggage-fields legend {
+  padding: 0;
+  color: var(--black);
+  font-size: 13px;
+  font-weight: 750;
+}
+.luggage-fields label {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  gap: 5px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.luggage-fields label select {
+  min-width: 0;
+  padding-inline: 8px;
+}
